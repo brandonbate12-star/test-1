@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stopwatch</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #eee;
+    }
+
+    .container {
+      text-align: center;
+      background: #16213e;
+      padding: 48px 64px;
+      border-radius: 24px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #a0aec0;
+      margin-bottom: 32px;
+    }
+
+    .display {
+      font-size: 5rem;
+      font-weight: 200;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      color: #e2e8f0;
+      margin-bottom: 40px;
+    }
+
+    .display .ms {
+      font-size: 3rem;
+      color: #718096;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      margin-bottom: 40px;
+    }
+
+    button {
+      padding: 14px 32px;
+      border: none;
+      border-radius: 50px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      letter-spacing: 0.05em;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    #startStopBtn {
+      background: #48bb78;
+      color: #fff;
+      min-width: 120px;
+    }
+
+    #startStopBtn.running {
+      background: #fc8181;
+    }
+
+    #lapBtn {
+      background: #4299e1;
+      color: #fff;
+    }
+
+    #lapBtn:disabled {
+      background: #2d3748;
+      color: #4a5568;
+      cursor: not-allowed;
+    }
+
+    #resetBtn {
+      background: #2d3748;
+      color: #a0aec0;
+    }
+
+    #resetBtn:hover:not(:disabled) {
+      background: #4a5568;
+    }
+
+    .laps {
+      max-height: 220px;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    .laps::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .laps::-webkit-scrollbar-thumb {
+      background: #4a5568;
+      border-radius: 2px;
+    }
+
+    .lap-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 4px;
+      border-bottom: 1px solid #2d3748;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.95rem;
+    }
+
+    .lap-item:last-child {
+      border-bottom: none;
+    }
+
+    .lap-label {
+      color: #718096;
+    }
+
+    .lap-time {
+      color: #e2e8f0;
+    }
+
+    .lap-item.fastest .lap-time { color: #68d391; }
+    .lap-item.slowest .lap-time  { color: #fc8181; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Stopwatch</h1>
+    <div class="display">
+      <span id="hms">00:00:00</span><span class="ms">.<span id="ms">00</span></span>
+    </div>
+    <div class="buttons">
+      <button id="startStopBtn">Start</button>
+      <button id="lapBtn" disabled>Lap</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="laps" id="laps"></div>
+  </div>
+
+  <script>
+    let startTime = 0;
+    let elapsed = 0;
+    let timerInterval = null;
+    let running = false;
+    let lapTimes = [];
+    let lastLapElapsed = 0;
+
+    const hmsEl = document.getElementById('hms');
+    const msEl = document.getElementById('ms');
+    const startStopBtn = document.getElementById('startStopBtn');
+    const lapBtn = document.getElementById('lapBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const lapsEl = document.getElementById('laps');
+
+    function formatTime(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const centiseconds = Math.floor((ms % 1000) / 10);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const hms = [hours, minutes, seconds].map(v => String(v).padStart(2, '0')).join(':');
+      return { hms, ms: String(centiseconds).padStart(2, '0') };
+    }
+
+    function updateDisplay() {
+      const now = elapsed + (running ? Date.now() - startTime : 0);
+      const { hms, ms } = formatTime(now);
+      hmsEl.textContent = hms;
+      msEl.textContent = ms;
+    }
+
+    function renderLaps() {
+      if (lapTimes.length === 0) {
+        lapsEl.innerHTML = '';
+        return;
+      }
+      const min = Math.min(...lapTimes);
+      const max = Math.max(...lapTimes);
+      lapsEl.innerHTML = lapTimes.slice().reverse().map((t, i) => {
+        const num = lapTimes.length - i;
+        const { hms, ms } = formatTime(t);
+        let cls = '';
+        if (lapTimes.length > 1) {
+          if (t === min) cls = 'fastest';
+          else if (t === max) cls = 'slowest';
+        }
+        return `<div class="lap-item ${cls}">
+          <span class="lap-label">Lap ${num}</span>
+          <span class="lap-time">${hms}.${ms}</span>
+        </div>`;
+      }).join('');
+    }
+
+    startStopBtn.addEventListener('click', () => {
+      if (running) {
+        elapsed += Date.now() - startTime;
+        clearInterval(timerInterval);
+        running = false;
+        startStopBtn.textContent = 'Start';
+        startStopBtn.classList.remove('running');
+        lapBtn.disabled = true;
+      } else {
+        startTime = Date.now();
+        timerInterval = setInterval(updateDisplay, 30);
+        running = true;
+        startStopBtn.textContent = 'Stop';
+        startStopBtn.classList.add('running');
+        lapBtn.disabled = false;
+      }
+    });
+
+    lapBtn.addEventListener('click', () => {
+      const now = elapsed + (Date.now() - startTime);
+      lapTimes.push(now - lastLapElapsed);
+      lastLapElapsed = now;
+      renderLaps();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      clearInterval(timerInterval);
+      running = false;
+      elapsed = 0;
+      startTime = 0;
+      lastLapElapsed = 0;
+      lapTimes = [];
+      startStopBtn.textContent = 'Start';
+      startStopBtn.classList.remove('running');
+      lapBtn.disabled = true;
+      hmsEl.textContent = '00:00:00';
+      msEl.textContent = '00';
+      lapsEl.innerHTML = '';
+    });
+  </script>
+</body>
+</html>
